@@ -446,221 +446,295 @@ const topCustomers =
 
 router.post("/sales-analysis/paged", async (req, res) => {
   try {
-
     const {
       databaseName,
       userId,
-      period,
+      period = "MONTH",
       fromDate,
       toDate,
       branchId = null,
       salespersonId = null,
       what,
       offset = 0,
-      limit = 5
+      limit = 5,
+      productUnqid = null,
     } = req.body;
-
 
     console.log("=================================");
     console.log("PAGED SALES ANALYSIS");
-    console.log("DATABASE =", databaseName);
-    console.log("USER ID  =", userId);
-    console.log("PERIOD   =", period);
-    console.log("WHAT     =", what);
-    console.log("OFFSET   =", offset);
-    console.log("LIMIT    =", limit);
-    console.log("FROM     =", fromDate);
-    console.log("TO       =", toDate);
+    console.log("DATABASE      =", databaseName);
+    console.log("USER ID       =", userId);
+    console.log("PERIOD        =", period);
+    console.log("WHAT          =", what);
+    console.log("PRODUCT UNQID =", productUnqid);
+    console.log("OFFSET        =", offset);
+    console.log("LIMIT         =", limit);
+    console.log("FROM          =", fromDate);
+    console.log("TO            =", toDate);
+    console.log("BRANCH        =", branchId);
+    console.log("SALESPERSON   =", salespersonId);
     console.log("=================================");
 
-
-    // ============================================================
-    // VALIDATION
-    // ============================================================
-
+    // Validate required fields
     if (!databaseName) {
       return res.status(400).json({
         success: false,
-        message: "databaseName is required"
+        message: "databaseName is required",
       });
     }
-
 
     if (!what) {
       return res.status(400).json({
         success: false,
-        message: "what is required"
+        message: "what is required",
       });
     }
 
-
-    // Only allow these three paginated sections
+    // Existing sections plus product customer comparison
     const allowedWhat = [
       "TOP_PRODUCTS",
       "TOP_CUSTOMERS",
-      "SALESPERSON_SALES"
+      "SALESPERSON_SALES",
+      "PRODUCT_CUSTOMERS",
     ];
-
 
     if (!allowedWhat.includes(what)) {
       return res.status(400).json({
         success: false,
-        message: "Invalid sales analysis section"
+        message: "Invalid sales analysis section",
       });
     }
 
+    // Product ID is required only for product comparison
+    if (what === "PRODUCT_CUSTOMERS" && !productUnqid) {
+      return res.status(400).json({
+        success: false,
+        message: "productUnqid is required for PRODUCT_CUSTOMERS",
+      });
+    }
 
-    // ============================================================
-    // GET DATABASE POOL
-    // ============================================================
+    // Validate product ID before sending it as a SQL GUID
+    const guidPattern =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+    if (productUnqid && !guidPattern.test(productUnqid)) {
+      return res.status(400).json({
+        success: false,
+        message: "productUnqid must be a valid GUID",
+      });
+    }
 
     const pool = await getPool(databaseName);
 
+    const safeOffset = Math.max(
+      0,
+      Math.floor(Number(offset) || 0)
+    );
 
-    // ============================================================
-    // SAFE PAGINATION VALUES
-    // ============================================================
+    const requestedLimit = Math.floor(Number(limit) || 5);
 
-    const safeOffset =
-      Math.max(0, Number(offset) || 0);
+    const safeLimit = Math.min(
+      100,
+      Math.max(1, requestedLimit)
+    );
 
-    const safeLimit =
-      Math.max(1, Number(limit) || 5);
-
+    const request = pool.request()
+      .input("WHAT", sql.NVarChar(50), what)
+      .input("USERID", sql.NVarChar(100), userId || "")
+      .input("PERIOD", sql.NVarChar(20), period)
+      .input("FROMDATE", sql.Date, fromDate || null)
+      .input("TODATE", sql.Date, toDate || null)
+      .input("BRANCHID", sql.UniqueIdentifier, branchId || null)
+      .input(
+        "SALESPERSONID",
+        sql.UniqueIdentifier,
+        salespersonId || null
+      )
+      .input("OFFSET", sql.Int, safeOffset)
+      .input("LIMIT", sql.Int, safeLimit)
+      .input(
+        "PRODUCTUNQID",
+        sql.UniqueIdentifier,
+        productUnqid || null
+      );
 
     console.log(
       `Executing A_SP_FOR_SALES_ANALYSIS -> ${what}`
     );
 
-    console.log(
-      `OFFSET = ${safeOffset}, LIMIT = ${safeLimit}`
+    const result = await request.execute(
+      "A_SP_FOR_SALES_ANALYSIS"
     );
 
+    const rows = result.recordset || [];
 
-    // ============================================================
-    // EXECUTE ONLY REQUESTED SECTION
-    // ============================================================
-
-    const request = pool.request()
-
-      .input(
-        "WHAT",
-        sql.NVarChar(50),
-        what
-      )
-
-      .input(
-        "USERID",
-        sql.NVarChar(100),
-        userId || ""
-      )
-
-      .input(
-        "PERIOD",
-        sql.NVarChar(20),
-        period || "MONTH"
-      )
-
-      .input(
-        "FROMDATE",
-        sql.Date,
-        fromDate || null
-      )
-
-      .input(
-        "TODATE",
-        sql.Date,
-        toDate || null
-      )
-
-      .input(
-        "OFFSET",
-        sql.Int,
-        safeOffset
-      )
-      .input(
-  "BRANCHID",
-  sql.UniqueIdentifier,
-  branchId || null
-)
-.input(
-  "SALESPERSONID",
-  sql.UniqueIdentifier,
-  salespersonId || null
-)
-
-      .input(
-        "LIMIT",
-        sql.Int,
-        safeLimit
-      );
-
-
-    const result =
-      await request.execute(
-        "A_SP_FOR_SALES_ANALYSIS"
-      );
-
-
-    const rows =
-      result.recordset || [];
-
-
-    console.log(
-      `${what} -> ${rows.length} rows`
-    );
-
-
-    // ============================================================
-    // RESPONSE
-    // ============================================================
+    console.log(`${what} -> ${rows.length} rows returned`);
 
     return res.json({
-
       success: true,
-
-      what: what,
-
+      what,
       offset: safeOffset,
-
       limit: safeLimit,
-
-      data: rows
-
+      count: rows.length,
+      data: rows,
     });
-
-  }
-
-  catch (err) {
-
-    console.error(
-      "================================="
-    );
-
-    console.error(
-      "PAGED SALES ANALYSIS ERROR"
-    );
-
-    console.error(err);
-
-    console.error(
-      "================================="
-    );
-
+  } catch (err) {
+    console.error("PAGED SALES ANALYSIS ERROR:", err);
 
     return res.status(500).json({
-
       success: false,
-
-      message:
-        err.message ||
-        "Failed to load paged sales analysis"
-
+      message: err.message ||
+        "Failed to load paged sales analysis",
     });
-
   }
-
 });
+
+
+router.post("/sales-analysis/paged", async (req, res) => {
+  try {
+    const {
+      databaseName,
+      userId,
+      period = "MONTH",
+      fromDate,
+      toDate,
+      branchId = null,
+      salespersonId = null,
+      what,
+      offset = 0,
+      limit = 5,
+      productUnqid = null,
+    } = req.body;
+
+    console.log("=================================");
+    console.log("PAGED SALES ANALYSIS");
+    console.log("DATABASE      =", databaseName);
+    console.log("USER ID       =", userId);
+    console.log("PERIOD        =", period);
+    console.log("WHAT          =", what);
+    console.log("PRODUCT UNQID =", productUnqid);
+    console.log("OFFSET        =", offset);
+    console.log("LIMIT         =", limit);
+    console.log("FROM          =", fromDate);
+    console.log("TO            =", toDate);
+    console.log("BRANCH        =", branchId);
+    console.log("SALESPERSON   =", salespersonId);
+    console.log("=================================");
+
+    // Validate required fields
+    if (!databaseName) {
+      return res.status(400).json({
+        success: false,
+        message: "databaseName is required",
+      });
+    }
+
+    if (!what) {
+      return res.status(400).json({
+        success: false,
+        message: "what is required",
+      });
+    }
+
+    // Existing sections plus product customer comparison
+    const allowedWhat = [
+      "TOP_PRODUCTS",
+      "TOP_CUSTOMERS",
+      "SALESPERSON_SALES",
+      "PRODUCT_CUSTOMERS",
+    ];
+
+    if (!allowedWhat.includes(what)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid sales analysis section",
+      });
+    }
+
+    // Product ID is required only for product comparison
+    if (what === "PRODUCT_CUSTOMERS" && !productUnqid) {
+      return res.status(400).json({
+        success: false,
+        message: "productUnqid is required for PRODUCT_CUSTOMERS",
+      });
+    }
+
+    // Validate product ID before sending it as a SQL GUID
+    const guidPattern =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+    if (productUnqid && !guidPattern.test(productUnqid)) {
+      return res.status(400).json({
+        success: false,
+        message: "productUnqid must be a valid GUID",
+      });
+    }
+
+    const pool = await getPool(databaseName);
+
+    const safeOffset = Math.max(
+      0,
+      Math.floor(Number(offset) || 0)
+    );
+
+    const requestedLimit = Math.floor(Number(limit) || 5);
+
+    const safeLimit = Math.min(
+      100,
+      Math.max(1, requestedLimit)
+    );
+
+    const request = pool.request()
+      .input("WHAT", sql.NVarChar(50), what)
+      .input("USERID", sql.NVarChar(100), userId || "")
+      .input("PERIOD", sql.NVarChar(20), period)
+      .input("FROMDATE", sql.Date, fromDate || null)
+      .input("TODATE", sql.Date, toDate || null)
+      .input("BRANCHID", sql.UniqueIdentifier, branchId || null)
+      .input(
+        "SALESPERSONID",
+        sql.UniqueIdentifier,
+        salespersonId || null
+      )
+      .input("OFFSET", sql.Int, safeOffset)
+      .input("LIMIT", sql.Int, safeLimit)
+      .input(
+        "PRODUCTUNQID",
+        sql.UniqueIdentifier,
+        productUnqid || null
+      );
+
+    console.log(
+      `Executing A_SP_FOR_SALES_ANALYSIS -> ${what}`
+    );
+
+    const result = await request.execute(
+      "A_SP_FOR_SALES_ANALYSIS"
+    );
+
+    const rows = result.recordset || [];
+
+    console.log(`${what} -> ${rows.length} rows returned`);
+
+    return res.json({
+      success: true,
+      what,
+      offset: safeOffset,
+      limit: safeLimit,
+      count: rows.length,
+      data: rows,
+    });
+  } catch (err) {
+    console.error("PAGED SALES ANALYSIS ERROR:", err);
+
+    return res.status(500).json({
+      success: false,
+      message: err.message ||
+        "Failed to load paged sales analysis",
+    });
+  }
+});
+
 
 // Branch dropdown options for Sales Analysis
 router.post("/sales-analysis-branches", async (req, res) => {
