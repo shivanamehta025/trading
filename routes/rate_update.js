@@ -143,4 +143,71 @@ router.post('/rate-update-dropdown', async (req, res) => {
     }
 });
 
+router.post('/rate-update-suggested-margin', async (req, res) => {
+    try {
+        const { databaseName, productId } = req.body;
+
+        if (!databaseName || !productId) {
+            return res.status(400).json({
+                success: false,
+                message: 'Database name and product are required'
+            });
+        }
+
+        const pool = await getPool(databaseName);
+
+        const result = await pool.request()
+            .input('what', sql.NVarChar(50), 'getsuggestedmargin')
+            .input('PRODUCT', sql.NVarChar(50), productId)
+            .execute('A_SP_FOR_RATE_UPDATE_APP');
+
+        return res.json({
+            success: true,
+            data: result.recordset?.[0] || null
+        });
+
+    } catch (error) {
+        console.error('Previous Margin API Error:', error);
+
+        return res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+});
+
+router.post('/rate-update-previous-branch-rates', async (req, res) => {
+    try {
+        const { databaseName, productId, date } = req.body;
+
+        if (!databaseName || !productId || !date) {
+            return res.status(400).json({
+                success: false,
+                message: 'Database name, product and date are required'
+            });
+        }
+
+        const pool = await getPool(databaseName);
+
+        const result = await pool.request()
+            .input('what', sql.NVarChar(50), 'getpreviousbranchrates')
+            .input('PRODUCT', sql.NVarChar(50), productId)
+            .input('SM1017_6', sql.NVarChar(50), date)
+            .execute('A_SP_FOR_RATE_UPDATE_APP');
+
+        return res.json({
+            success: true,
+            data: result.recordset || []
+        });
+
+    } catch (error) {
+        console.error('Previous Branch Rates Error:', error);
+
+        return res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+});
+
 module.exports = router;
