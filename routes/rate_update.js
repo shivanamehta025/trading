@@ -45,6 +45,9 @@ router.post('/rate-update-insert', async (req, res) => {
             date,
             manufactureId,
             productId,
+            basicRate,
+            cashMargin,
+            creditMargin,
             branches
         } = req.body;
 
@@ -77,6 +80,10 @@ router.post('/rate-update-insert', async (req, res) => {
                 .input('sm1017_c7', sql.NVarChar(50), '')
                 .input('sm1017_c8', sql.NVarChar(50), '0.00')
                 .input('sm1017_c9', sql.NVarChar(50), '0.00')
+                .input('BASICRATE', sql.NVarChar(50), basicRate)
+                .input('CASHMARGIN', sql.NVarChar(50), cashMargin)
+                .input('CREDITMARGIN', sql.NVarChar(50), creditMargin)
+
                 .input('sm1017_c10', sql.NVarChar(50), branch.cashRate)
                 .input('sm1017_c11', sql.NVarChar(50), branch.creditRate)
                 .input('sm1017_c12', sql.NVarChar(50), '')
