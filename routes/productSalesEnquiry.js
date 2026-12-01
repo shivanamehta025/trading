@@ -133,7 +133,7 @@ router.post("/send-whatsapp", async (req, res) => {
 
     console.log("PRODUCT ENQUIRY SAVED:", enquiryId);
 
-    // 5. Prepare the form URL
+/*     // 5. Prepare the form URL
   const formBaseUrl = process.env.PRODUCT_ENQUIRY_FORM_URL;
 
 if (!formBaseUrl) {
@@ -145,7 +145,7 @@ const formUrl = new URL(formBaseUrl);
 // Use the parameter name expected by your form.
 formUrl.searchParams.set("unqid", String(enquiryId));
 
-console.log("PRODUCT ENQUIRY FORM URL:", formUrl.toString());
+console.log("PRODUCT ENQUIRY FORM URL:", formUrl.toString()); */
 
     // 6. Read Mart2Meta configuration
     const YOURUID = process.env.M2M_UID;
@@ -190,7 +190,7 @@ console.log("PRODUCT ENQUIRY FORM URL:", formUrl.toString());
 
       // This is the full URL, as configured in this implementation.
       // Confirm whether Mart2Meta expects a full URL or only a suffix.
-      dynamic_url_1: formUrl.toString(),
+     // dynamic_url_1: formUrl.toString(),
     };
 
     console.log("PRODUCT WHATSAPP MOBILE:", phoneNumber);
