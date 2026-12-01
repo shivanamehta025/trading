@@ -134,16 +134,18 @@ router.post("/send-whatsapp", async (req, res) => {
     console.log("PRODUCT ENQUIRY SAVED:", enquiryId);
 
     // 5. Prepare the form URL
-    const formBaseUrl = process.env.PRODUCT_ENQUIRY_FORM_URL;
+  const formBaseUrl = process.env.PRODUCT_ENQUIRY_FORM_URL;
 
-    if (!formBaseUrl) {
-      throw new Error(
-        "PRODUCT_ENQUIRY_FORM_URL is missing from .env"
-      );
-    }
+if (!formBaseUrl) {
+  throw new Error("PRODUCT_ENQUIRY_FORM_URL is missing from .env");
+}
 
-    const formUrl = new URL(formBaseUrl);
-    formUrl.searchParams.set("enquiryId", String(enquiryId));
+const formUrl = new URL(formBaseUrl);
+
+// Use the parameter name expected by your form.
+formUrl.searchParams.set("unqid", String(enquiryId));
+
+console.log("PRODUCT ENQUIRY FORM URL:", formUrl.toString());
 
     // 6. Read Mart2Meta configuration
     const YOURUID = process.env.M2M_UID;
