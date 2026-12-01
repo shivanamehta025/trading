@@ -17,13 +17,10 @@ router.post("/send-whatsapp", async (req, res) => {
       productId,
       productName,
       salespersonUserId,
-      salespersonName,
-      salespersonPhone,
-      lastPurchasedQty,
       lastPurchaseDate,
     } = req.body;
 
-    // 1. Validate required fields
+    // 1. Validate required request fields
     if (
       !databaseName ||
       !customerId ||
@@ -35,7 +32,7 @@ router.post("/send-whatsapp", async (req, res) => {
       return res.status(400).json({
         success: false,
         message:
-          "Database, customer, product, phone and salesperson details are required.",
+          "Database, customer, product, customer phone and salesperson ID are required.",
       });
     }
 
@@ -46,11 +43,50 @@ router.post("/send-whatsapp", async (req, res) => {
       salespersonUserId,
     });
 
-    // 2. Connect using your existing database connection function.
-    // The previous ALLOWED_DATABASES check has been removed.
+    // 2. Connect to the selected database
     pool = await getPool(databaseName);
 
-    // 3. Normalize and validate the mobile number
+    // 3. Fetch salesperson name and mobile using your SQL query
+    const salespersonResult = await pool
+      .request()
+      .input(
+        "SalespersonUserId",
+        sql.NVarChar(100),
+        String(salespersonUserId).trim()
+      )
+      .query(`
+        SELECT TOP (1)
+          SM502_9 AS SALESPERSONPHONE,
+          SM502_4 AS SALESPERSONNAME
+        FROM dbo.SM502
+        INNER JOIN dbo.SM63
+          ON SM63_13 = SM502.UNQID
+        WHERE SM63_5 = @SalespersonUserId;
+      `);
+
+    const salespersonDetails =
+      salespersonResult.recordset?.[0];
+
+    const salespersonPhone = String(
+      salespersonDetails?.SALESPERSONPHONE ?? ""
+    ).trim();
+
+    const salespersonName = String(
+      salespersonDetails?.SALESPERSONNAME ?? ""
+    ).trim();
+
+    if (!salespersonPhone || !salespersonName) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Salesperson name or mobile number was not found in SM502/SM63.",
+        salespersonUserId,
+      });
+    }
+
+    console.log("Salesperson details fetched successfully.");
+
+    // 4. Normalize customer mobile number
     let phoneNumber = String(customerPhone)
       .replace(/\D/g, "")
       .replace(/^0+/, "");
@@ -66,38 +102,65 @@ router.post("/send-whatsapp", async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "Invalid customer mobile number.",
-        mobile: phoneNumber,
       });
     }
 
+    // 5. Clean template values
     const cleanValue = (value) =>
       String(value ?? "")
         .replace(/[\n\r\t]+/g, " ")
         .replace(/\s{2,}/g, " ")
         .trim();
 
-    // 4. Save enquiry in SQL Server
+    const cleanedCustomerName =
+      cleanValue(customerName) || "Customer";
+
+    const cleanedProductName = cleanValue(productName);
+    const cleanedLastPurchaseDate =
+      cleanValue(lastPurchaseDate) || "N/A";
+
+    // 6. Insert enquiry and retrieve generated ENQUIRYID
     const insertResult = await pool
       .request()
-      .input("CustomerId", sql.NVarChar(100), String(customerId))
-      .input("CustomerName", sql.NVarChar(200), customerName || null)
-      .input("CustomerPhone", sql.NVarChar(20), phoneNumber)
-      .input("ProductId", sql.NVarChar(100), String(productId))
-      .input("ProductName", sql.NVarChar(200), String(productName))
+      .input(
+        "CustomerId",
+        sql.NVarChar(100),
+        String(customerId)
+      )
+      .input(
+        "CustomerName",
+        sql.NVarChar(200),
+        cleanedCustomerName
+      )
+      .input(
+        "CustomerPhone",
+        sql.NVarChar(20),
+        phoneNumber
+      )
+      .input(
+        "ProductId",
+        sql.NVarChar(100),
+        String(productId)
+      )
+      .input(
+        "ProductName",
+        sql.NVarChar(200),
+        cleanedProductName
+      )
       .input(
         "SalespersonUserId",
         sql.NVarChar(100),
-        String(salespersonUserId)
+        String(salespersonUserId).trim()
       )
       .input(
         "SalespersonName",
         sql.NVarChar(150),
-        salespersonName || null
+        salespersonName
       )
       .input(
         "SalespersonPhone",
         sql.NVarChar(20),
-        salespersonPhone || null
+        salespersonPhone
       )
       .query(`
         INSERT INTO dbo.SM_WHATSAPP_PRODUCT_ENQUIRY
@@ -129,77 +192,102 @@ router.post("/send-whatsapp", async (req, res) => {
         );
       `);
 
-    enquiryId = insertResult.recordset[0].ENQUIRYID;
+    enquiryId = insertResult.recordset?.[0]?.ENQUIRYID;
 
-    console.log("PRODUCT ENQUIRY SAVED:", enquiryId);
-
-/*     // 5. Prepare the form URL
-  const formBaseUrl = process.env.PRODUCT_ENQUIRY_FORM_URL;
-
-if (!formBaseUrl) {
-  throw new Error("PRODUCT_ENQUIRY_FORM_URL is missing from .env");
-}
-
-const formUrl = new URL(formBaseUrl);
-
-// Use the parameter name expected by your form.
-formUrl.searchParams.set("unqid", String(enquiryId));
-
-console.log("PRODUCT ENQUIRY FORM URL:", formUrl.toString()); */
-
-    // 6. Read Mart2Meta configuration
-    const YOURUID = process.env.M2M_UID;
-    const API_ACCESS_TOKEN = process.env.M2M_TOKEN;
-    const PHONE_NUMBER_ID = process.env.M2M_PHONE_NUMBER_ID;
-
-    if (!YOURUID || !API_ACCESS_TOKEN || !PHONE_NUMBER_ID) {
+    if (!enquiryId) {
       throw new Error(
-        "WhatsApp gateway configuration is missing in .env"
+        "SQL Server did not return the generated enquiry ID."
       );
     }
 
-    // 7. Prepare the approved template parameters
+    const enquiryIdString = String(enquiryId);
+
+    console.log("PRODUCT ENQUIRY SAVED:", enquiryIdString);
+
+    // 7. Read Mart2Meta configuration
+    const YOURUID = process.env.M2M_UID;
+    const API_ACCESS_TOKEN = process.env.M2M_TOKEN;
+    const PHONE_NUMBER_ID =
+      process.env.M2M_PHONE_NUMBER_ID;
+
+    if (
+      !YOURUID ||
+      !API_ACCESS_TOKEN ||
+      !PHONE_NUMBER_ID
+    ) {
+      throw new Error(
+        "WhatsApp gateway configuration is missing in .env."
+      );
+    }
+
+    // 8. Prepare the five approved template parameters
+    //
+    // {{1}} Customer name
+    // {{2}} Product name
+    // {{3}} Last purchase date
+    // {{4}} Salesperson name
+    // {{5}} Salesperson mobile number
+
     const templateParameters = [
-      cleanValue(customerName || "Customer"),
-      cleanValue(productName),
-      cleanValue(lastPurchasedQty ?? "N/A"),
-      cleanValue(lastPurchaseDate ?? "N/A"),
+      cleanedCustomerName,
+      cleanedProductName,
+      cleanedLastPurchaseDate,
+      cleanValue(salespersonName),
+      cleanValue(salespersonPhone),
     ];
 
-    if (templateParameters.some((p) => !p)) {
-      return res.status(400).json({
-        success: false,
-        enquiryId,
-        message: "A required WhatsApp template parameter is empty.",
-        parameters: templateParameters,
-      });
+    if (templateParameters.some((value) => !value)) {
+      throw new Error(
+        "A required WhatsApp template parameter is empty."
+      );
     }
 
     const whatsappUrl =
       `https://login.mart2meta.com/api/${YOURUID}/contact/send-template`;
 
+    // 9. Prepare WhatsApp request
     const requestBody = {
       from_phone_number_id: PHONE_NUMBER_ID,
       phone_number: phoneNumber,
       template_name: "product_sales_enquiry",
       template_language: "en_US",
       template_media_type: "simple",
+
       parameters: templateParameters
-        .map((p) => `{${p.replace(/[,{}]/g, " ")}}`)
+        .map((value) =>
+          `{${value.replace(/[,{}]/g, " ")}}`
+        )
         .join(","),
 
-      // This is the full URL, as configured in this implementation.
-      // Confirm whether Mart2Meta expects a full URL or only a suffix.
-     // dynamic_url_1: formUrl.toString(),
+      // Interested button:
+      // https://customer.guljaginfotech.in/fq/product-enquiry/interested?unqid=
+      dynamic_url_1: enquiryIdString,
+
+      // Not Interested button:
+      // https://customer.guljaginfotech.in/fq/product-enquiry/not-interested?unqid=
+      //
+      // Confirm that Mart2Meta supports dynamic_url_2.
+      dynamic_url_2: enquiryIdString,
     };
 
-    console.log("PRODUCT WHATSAPP MOBILE:", phoneNumber);
     console.log(
-      "PRODUCT WHATSAPP REQUEST:",
-      JSON.stringify(requestBody, null, 2)
+      "PRODUCT WHATSAPP MOBILE:",
+      `${phoneNumber.slice(0, 4)}******`
     );
 
-    // 8. Send the WhatsApp template
+    console.log(
+      "PRODUCT WHATSAPP REQUEST:",
+      JSON.stringify(
+        {
+          ...requestBody,
+          phone_number: `${phoneNumber.slice(0, 4)}******`,
+        },
+        null,
+        2
+      )
+    );
+
+    // 10. Send WhatsApp template
     const gatewayResponse = await fetch(whatsappUrl, {
       method: "POST",
       headers: {
@@ -230,15 +318,20 @@ console.log("PRODUCT ENQUIRY FORM URL:", formUrl.toString()); */
 
     const gatewayFailed =
       !gatewayResponse.ok ||
-      gatewayData?.error ||
+      Boolean(gatewayData?.error) ||
       gatewayData?.success === false ||
       gatewayData?.status === "error" ||
       gatewayData?.result === "failed";
 
+    // 11. Update failed message status
     if (gatewayFailed) {
       await pool
         .request()
-        .input("EnquiryId", sql.UniqueIdentifier, enquiryId)
+        .input(
+          "EnquiryId",
+          sql.UniqueIdentifier,
+          enquiryIdString
+        )
         .query(`
           UPDATE dbo.SM_WHATSAPP_PRODUCT_ENQUIRY
           SET MESSAGESTATUS = 'FAILED',
@@ -248,7 +341,7 @@ console.log("PRODUCT ENQUIRY FORM URL:", formUrl.toString()); */
 
       return res.status(502).json({
         success: false,
-        enquiryId,
+        enquiryId: enquiryIdString,
         message:
           gatewayData?.error?.message ||
           gatewayData?.message ||
@@ -258,10 +351,14 @@ console.log("PRODUCT ENQUIRY FORM URL:", formUrl.toString()); */
       });
     }
 
-    // 9. Update status after a successful gateway response
+    // 12. Update successful gateway submission
     await pool
       .request()
-      .input("EnquiryId", sql.UniqueIdentifier, enquiryId)
+      .input(
+        "EnquiryId",
+        sql.UniqueIdentifier,
+        enquiryIdString
+      )
       .query(`
         UPDATE dbo.SM_WHATSAPP_PRODUCT_ENQUIRY
         SET MESSAGESTATUS = 'SENT',
@@ -271,19 +368,24 @@ console.log("PRODUCT ENQUIRY FORM URL:", formUrl.toString()); */
 
     return res.json({
       success: true,
-      enquiryId,
-      mobile: phoneNumber,
-      message: "Product enquiry WhatsApp request sent successfully.",
+      enquiryId: enquiryIdString,
+      message:
+        "Product enquiry WhatsApp request sent successfully.",
       gatewayResponse: gatewayData || gatewayText,
     });
   } catch (err) {
     console.error("PRODUCT SALES WHATSAPP ERROR:", err);
 
+    // Mark an existing enquiry as failed if processing fails
     if (pool && enquiryId) {
       try {
         await pool
           .request()
-          .input("EnquiryId", sql.UniqueIdentifier, enquiryId)
+          .input(
+            "EnquiryId",
+            sql.UniqueIdentifier,
+            String(enquiryId)
+          )
           .query(`
             UPDATE dbo.SM_WHATSAPP_PRODUCT_ENQUIRY
             SET MESSAGESTATUS = 'FAILED',
@@ -300,8 +402,10 @@ console.log("PRODUCT ENQUIRY FORM URL:", formUrl.toString()); */
 
     return res.status(500).json({
       success: false,
-      enquiryId: enquiryId || null,
-      message: err.message || "Unable to send product WhatsApp enquiry.",
+      enquiryId: enquiryId ? String(enquiryId) : null,
+      message:
+        err.message ||
+        "Unable to send product WhatsApp enquiry.",
     });
   }
 });
