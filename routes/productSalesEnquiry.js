@@ -1,9 +1,8 @@
-
 const express = require("express");
-const sql = require("mssql");
-const { getPool } = require("../db");
-
 const router = express.Router();
+
+const sql = require("mssql");
+const { getPool } = require("../config/db");
 
 router.post('/send-whatsapp', async (req, res) => {
   let pool;
