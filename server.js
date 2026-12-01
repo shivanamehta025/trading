@@ -7709,6 +7709,9 @@ app.use("/api", transfersales);
 const rate_update = require("./routes/rate_update");
 app.use("/api", rate_update);
 
+const productSalesEnquiryRoutes =require("./routes/productSalesEnquiry");
+app.use("/api", productSalesEnquiryRoutes);
+
 // ─────────────────────────────────────────────────────
 // START SERVER
 // ─────────────────────────────────────────────────────
