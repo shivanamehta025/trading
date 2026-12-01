@@ -92,7 +92,7 @@ router.post("/send-whatsapp", async (req, res) => {
       .replace(/^0+/, "");
 
     if (phoneNumber.length === 10) {
-      phoneNumber = "91" + phoneNumber;
+      phoneNumber = '91' + phoneNumber;
     }
 
     if (
