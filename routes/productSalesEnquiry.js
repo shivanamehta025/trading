@@ -5,7 +5,7 @@ const { getPool } = require("../db");
 
 const router = express.Router();
 
-router.post("/product-enquiry/send-whatsapp", async (req, res) => {
+router.post('/send-whatsapp', async (req, res) => {
   let pool;
   let enquiryId;
 
