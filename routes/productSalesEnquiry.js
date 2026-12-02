@@ -258,6 +258,13 @@ router.post("/send-whatsapp", async (req, res) => {
       );
     }
 
+    console.log("Customer name:", whatsappCustomerName);
+console.log("Product name:", cleanedProductName);
+console.log("Last purchase date:", formatDate(lastPurchaseDate));
+console.log("Salesperson name:", cleanValue(salespersonName));
+console.log("Salesperson phone:", cleanValue(salespersonPhone));
+console.log("Template:", requestBody.template_name);
+
     const whatsappUrl =
       `https://login.mart2meta.com/api/${YOURUID}/contact/send-template`;
 
