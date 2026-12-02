@@ -5,6 +5,19 @@ const sql = require("mssql");
 const { getPool } = require("../config/db");
 
 router.post("/send-whatsapp", async (req, res) => {
+
+  function formatDate(dateValue) {
+  if (!dateValue) return "N/A";
+
+  const dateString = String(dateValue).split("T")[0];
+  const parts = dateString.split("-");
+
+  if (parts.length !== 3) return dateValue;
+
+  const [year, month, day] = parts;
+
+  return `${day}/${month}/${year}`;
+}
   let pool;
   let enquiryId;
 
@@ -227,11 +240,14 @@ router.post("/send-whatsapp", async (req, res) => {
     // {{3}} Last purchase date
     // {{4}} Salesperson name
     // {{5}} Salesperson mobile number
+    const whatsappCustomerName = cleanValue(customerName)
+  .split(",")[0]
+  .trim();
 
     const templateParameters = [
-      cleanedCustomerName,
+      whatsappCustomerName,
       cleanedProductName,
-      cleanedLastPurchaseDate,
+      formatDate(lastPurchaseDate), 
       cleanValue(salespersonName),
       cleanValue(salespersonPhone),
     ];
