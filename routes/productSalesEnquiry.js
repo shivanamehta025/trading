@@ -263,7 +263,6 @@ console.log("Product name:", cleanedProductName);
 console.log("Last purchase date:", formatDate(lastPurchaseDate));
 console.log("Salesperson name:", cleanValue(salespersonName));
 console.log("Salesperson phone:", cleanValue(salespersonPhone));
-console.log("Template:", requestBody.template_name);
 
     const whatsappUrl =
       `https://login.mart2meta.com/api/${YOURUID}/contact/send-template`;
@@ -292,6 +291,8 @@ console.log("Template:", requestBody.template_name);
       // Confirm that Mart2Meta supports dynamic_url_2.
       dynamic_url_2: enquiryIdString,
     };
+    console.log("Template:", requestBody.template_name);
+console.log("Template parameters:", requestBody.parameters);
 
     console.log(
       "PRODUCT WHATSAPP MOBILE:",
