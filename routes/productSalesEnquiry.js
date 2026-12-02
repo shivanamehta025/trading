@@ -249,7 +249,7 @@ router.post("/send-whatsapp", async (req, res) => {
     const requestBody = {
       from_phone_number_id: PHONE_NUMBER_ID,
       phone_number: phoneNumber,
-      template_name: "product_sales_enquiry",
+      template_name: "product_sales_enquiry_b",
       template_language: "en_US",
       template_media_type: "simple",
 
@@ -316,12 +316,23 @@ router.post("/send-whatsapp", async (req, res) => {
       gatewayData = null;
     }
 
-    const gatewayFailed =
-      !gatewayResponse.ok ||
-      Boolean(gatewayData?.error) ||
-      gatewayData?.success === false ||
-      gatewayData?.status === "error" ||
-      gatewayData?.result === "failed";
+   
+const gatewayFailed =
+  !gatewayResponse.ok ||
+  Boolean(gatewayData?.error) ||
+  gatewayData?.success === false ||
+  ["error", "failed"].includes(
+    String(gatewayData?.status ?? "").toLowerCase()
+  ) ||
+  ["error", "failed"].includes(
+    String(gatewayData?.result ?? "").toLowerCase()
+  ) ||
+  (
+    gatewayData?.code !== undefined &&
+    Number(gatewayData.code) !== 0 &&
+    Number(gatewayData.code) !== 200
+  );
+
 
     // 11. Update failed message status
     if (gatewayFailed) {
