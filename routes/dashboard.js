@@ -922,4 +922,163 @@ router.post("/product-branch-analysis", async (req, res) => {
 });
 
 
+router.post("/customer-due-bills_whatsapp-click", async (req, res) => {
+  try {
+    const {
+      databaseName,
+      customerUnq,
+      billNo,
+      product,
+      dueAmount,
+      dueDate,
+      salespersonUserId,
+    } = req.body || {};
+
+    if (!databaseName || !customerUnq || !billNo) {
+      return res.status(400).json({
+        success: false,
+        message: "Database, customer and bill number are required.",
+      });
+    }
+
+    const pool = await getPool(databaseName);
+
+    // Fetch the customer's phone number from SQL Server.
+    const customerResult = await pool
+      .request()
+      .input("CustomerUnq", sql.UniqueIdentifier, customerUnq)
+      .query(`
+        SELECT TOP (1)
+          SM19_20 AS CustomerPhone
+        FROM dbo.SM19
+        WHERE UNQID = @CustomerUnq;
+      `);
+
+    if (!customerResult.recordset?.length) {
+      return res.status(404).json({
+        success: false,
+        message: "Customer was not found.",
+      });
+    }
+
+    const rawPhone = String(
+      customerResult.recordset[0].CustomerPhone || ""
+    );
+
+    let phone = rawPhone.replace(/\D/g, "");
+
+    if (phone.startsWith("00")) {
+      phone = phone.slice(2);
+    }
+
+    if (phone.length === 10) {
+      phone = "91" + phone;
+    } else if (phone.length === 11 && phone.startsWith("0")) {
+      phone = "91" + phone.slice(1);
+    }
+
+    if (phone.length < 11 || phone.length > 15) {
+      return res.status(400).json({
+        success: false,
+        message: "Customer mobile number is missing or invalid in SQL.",
+      });
+    }
+
+    const amount = Number(dueAmount);
+
+    if (dueAmount != null && !Number.isFinite(amount)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid due amount.",
+      });
+    }
+
+    const amountText =
+      dueAmount == null
+        ? "Please contact us for the outstanding amount."
+        : `Outstanding Amount: Rs. ${amount.toFixed(2)}`;
+
+    const message = [
+      "Dear Customer,",
+      "",
+      "This is a friendly reminder regarding your outstanding bill.",
+      "",
+      `Bill No: ${String(billNo)}`,
+      `Product: ${String(product || "-")}`,
+      amountText,
+      `Due Date: ${String(dueDate || "-")}`,
+      "",
+      "Kindly arrange payment at your earliest convenience.",
+      "",
+      "Thank you,",
+      "Guljag Sales Team",
+    ].join("\n");
+
+    // Save the click before returning the WhatsApp details.
+    await pool
+      .request()
+      .input("CustomerUnq", sql.UniqueIdentifier, customerUnq)
+      .input("CustomerPhone", sql.NVarChar(30), rawPhone)
+      .input("BillNo", sql.NVarChar(100), String(billNo))
+      .input("Product", sql.NVarChar(250), String(product || ""))
+      .input(
+        "DueAmount",
+        sql.Decimal(18, 2),
+        dueAmount == null ? null : amount
+      )
+      .input("DueDateText", sql.NVarChar(30), String(dueDate || ""))
+      .input(
+        "SalespersonUserId",
+        sql.NVarChar(100),
+        String(salespersonUserId || "")
+      )
+      .input("WhatsAppMessage", sql.NVarChar(sql.MAX), message)
+      .query(`
+        INSERT INTO dbo.SM_WHATSAPP_BILL_REMINDER_LOG
+        (
+          CUSTOMERUNQ,
+          CUSTOMERPHONE,
+          BILLNO,
+          PRODUCT,
+          DUEAMOUNT,
+          DUEDATETEXT,
+          SALESPERSONUSERID,
+          WHATSAPPMESSAGE
+        )
+        VALUES
+        (
+          @CustomerUnq,
+          @CustomerPhone,
+          @BillNo,
+          @Product,
+          @DueAmount,
+          @DueDateText,
+          @SalespersonUserId,
+          @WhatsAppMessage
+        );
+      `);
+
+    console.log("WHATSAPP BILL REMINDER CLICK SAVED:", {
+      customerUnq,
+      billNo,
+      salespersonUserId,
+    });
+
+    return res.json({
+      success: true,
+      phone,
+      message,
+    });
+  } catch (error) {
+    console.error("WHATSAPP BILL REMINDER ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Could not save the WhatsApp reminder click.",
+    });
+  }
+});
+
+
+
 module.exports = router;
