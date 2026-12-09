@@ -248,8 +248,9 @@ router.post("/send-whatsapp", async (req, res) => {
       whatsappCustomerName,
       cleanedProductName,
       formatDate(lastPurchaseDate), 
-      cleanValue(salespersonName),
       cleanValue(salespersonPhone),
+      cleanValue(salespersonName),
+   
     ];
 
     if (templateParameters.some((value) => !value)) {
