@@ -993,26 +993,27 @@ router.post("/customer-due-bills_whatsapp-click", async (req, res) => {
       });
     }
 
-    const amountText =
-      dueAmount == null
-        ? "Please contact us for the outstanding amount."
-        : `Outstanding Amount: Rs. ${amount.toFixed(2)}`;
+    
+const amountText =
+  dueAmount == null
+    ? "Outstanding Amount: Please contact us for details."
+    : `Outstanding Amount: Rs. ${amount.toFixed(2)}`;
 
-    const message = [
-      "Dear Customer,",
-      "",
-      "This is a friendly reminder regarding your outstanding bill.",
-      "",
-      `Bill No: ${String(billNo)}`,
-      `Product: ${String(product || "-")}`,
-      amountText,
-      `Due Date: ${String(dueDate || "-")}`,
-      "",
-      "Kindly arrange payment at your earliest convenience.",
-      "",
-      "Thank you,",
-      "Guljag Sales Team",
-    ].join("\n");
+const message = [
+  "Dear Customer,",
+  "",
+  "This is a gentle reminder regarding the outstanding.",
+  `Invoice No: ${String(billNo)}`,
+  `Product: ${String(product || "-")}`,
+  amountText,
+  `Due Date: ${String(dueDate || "-")}`,
+  `Invoice Date: ${String(invoiceDate || "-")}`,
+  "",
+  "Thank you for trusting us as your channel partner to growth and for us to maintain prompt service and availability of material we request you to kindly make payments timely.",
+  "",
+  "Thank you, Guljag Sales Team",
+].join("\n");
+
 
     // Save the click before returning the WhatsApp details.
     await pool
