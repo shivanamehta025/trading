@@ -272,7 +272,7 @@ console.log("Salesperson phone:", cleanValue(salespersonPhone));
     const requestBody = {
       from_phone_number_id: PHONE_NUMBER_ID,
       phone_number: phoneNumber,
-      template_name: "product_sales_enquiry_b",
+      template_name: " guljag_requirement_update",
       template_language: "en_US",
       template_media_type: "simple",
 
