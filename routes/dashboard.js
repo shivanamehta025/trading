@@ -931,6 +931,7 @@ router.post("/customer-due-bills_whatsapp-click", async (req, res) => {
       product,
       dueAmount,
       dueDate,
+      invoiceDate,
       salespersonUserId,
     } = req.body || {};
 
