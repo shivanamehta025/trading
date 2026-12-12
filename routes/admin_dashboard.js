@@ -1525,4 +1525,91 @@ router.post('/admin-customer-health-details', async (req, res) => {
 });
 
 
+
+router.post("/customer-product-potential", async (req, res) => {
+  try {
+    const {
+      databaseName,
+      userId,
+      productUnqid,
+      customerUnqid,
+      period,
+      branchId,
+      salespersonId,
+      fromDate,
+      toDate,
+    } = req.body;
+
+    // Validate required parameters
+    if (!databaseName || !productUnqid || !customerUnqid) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "databaseName, productUnqid and customerUnqid are required.",
+      });
+    }
+
+    console.log("======================================");
+    console.log("CUSTOMER PRODUCT POTENTIAL API");
+    console.log("DATABASE:", databaseName);
+    console.log("USER ID:", userId);
+    console.log("PRODUCT ID:", productUnqid);
+    console.log("CUSTOMER ID:", customerUnqid);
+    console.log("PERIOD:", period);
+    console.log("BRANCH ID:", branchId);
+    console.log("SALESPERSON ID:", salespersonId);
+    console.log("======================================");
+
+    const pool = await getPool(databaseName);
+
+    const request = pool.request();
+
+    request
+      .input("WHAT", sql.NVarChar(50), "CUSTOMER_PRODUCT_POTENTIAL")
+      .input("USERID", sql.NVarChar(100), userId || "")
+      .input("PERIOD", sql.NVarChar(20), period || "YEAR")
+      .input(
+        "PRODUCTUNQID",
+        sql.UniqueIdentifier,
+        productUnqid
+      )
+      .input(
+        "CUSTOMERUNQID",
+        sql.UniqueIdentifier,
+        customerUnqid
+      )
+      .input(
+        "BRANCHID",
+        sql.UniqueIdentifier,
+        branchId || null
+      )
+      .input(
+        "SALESPERSONID",
+        sql.UniqueIdentifier,
+        salespersonId || null
+      )
+      .input("FROMDATE", sql.Date, fromDate || null)
+      .input("TODATE", sql.Date, toDate || null);
+
+    const result = await request.execute(
+      "A_SP_FOR_SALES_ANALYSIS"
+    );
+
+    console.log(
+      "CUSTOMER POTENTIAL ROWS:",
+      result.recordset?.length ?? 0
+    );
+
+    res.json(result.recordset ?? []);
+  } catch (err) {
+    console.error("CUSTOMER PRODUCT POTENTIAL ERROR:", err);
+
+    res.status(500).json({
+      success: false,
+      message: err.message,
+    });
+  }
+});
+
+
 module.exports = router;
