@@ -320,7 +320,6 @@ app.post("/api/pending-srl", async (req, res) => {
   }
 });
 
-const sendNotification = require("./services/firebaseNotification");
 
 app.post("/api/srl-approval", async (req, res) => {
   try {
