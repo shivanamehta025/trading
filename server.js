@@ -4,6 +4,11 @@ const https = require("https");
 const http_mod = require("http");
 const sql = require("mssql");
 const aiRoutes = require("./routes/ai");
+const sendNotification = require("./services/firebaseNotification");
+
+const {
+  startSalesPerformanceAlerts,
+} = require("./services/salesPerformanceAlert");
 
 
 const fs = require("fs");
@@ -7711,6 +7716,12 @@ app.use("/api", rate_update);
 
 const productSalesEnquiryRoutes =require("./routes/productSalesEnquiry");
 app.use("/api", productSalesEnquiryRoutes);
+
+const salesAlertJob = startSalesPerformanceAlerts({
+  getPool,
+  sql,
+  sendNotification,
+});
 
 // ─────────────────────────────────────────────────────
 // START SERVER
