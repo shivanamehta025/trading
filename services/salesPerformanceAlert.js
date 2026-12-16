@@ -1,4 +1,3 @@
-
 const cron = require("node-cron");
 
 function startSalesPerformanceAlerts({
@@ -13,7 +12,7 @@ function startSalesPerformanceAlerts({
   }
 
   async function runSalesPerformanceAlerts() {
-    // Use the central database: Cmpy_Q
+    // Central database: Cmpy_Q
     const centralPool = await getPool();
 
     const companyResult = await centralPool
@@ -37,8 +36,6 @@ function startSalesPerformanceAlerts({
 
       if (!databaseName) continue;
 
-      // Validate against the configured company list.
-      // Never accept a database name from a public request.
       try {
         console.log(
           `[Sales Alerts] Checking ${databaseName}`
@@ -48,14 +45,8 @@ function startSalesPerformanceAlerts({
 
         const performanceResult = await companyPool
           .request()
-          .input(
-            "DashboardDate",
-            sql.Date,
-            today
-          )
-          .execute(
-            "dbo.A_SP_GET_SALESPERSON_SALES_ALERTS"
-          );
+          .input("DashboardDate", sql.Date, today)
+          .execute("dbo.A_SP_GET_SALESPERSON_SALES_ALERTS");
 
         const salespeople = performanceResult.recordset || [];
 
@@ -64,39 +55,37 @@ function startSalesPerformanceAlerts({
 
           if (!userId) continue;
 
-          const warnings = [];
+          // Only alert users whose current month-to-date sales
+          // are greater than zero.
+          const currentMTD = Number(person.CurrentMTD);
 
-          if (Number(person.MTDAlert) === 1) {
-            warnings.push(
-              `Monthly sales are below the previous month-to-date. ` +
-              `Current: ${Number(person.CurrentMTD).toFixed(2)}, ` +
-              `Previous: ${Number(person.PreviousMTD).toFixed(2)}.`
+          if (!Number.isFinite(currentMTD) || currentMTD <= 0) {
+            console.log(
+              `[Sales Alerts] Skipped ${databaseName}/${userId}: ` +
+              `Current MTD sales are ${person.CurrentMTD}`
             );
+            continue;
           }
 
-          if (Number(person.QTDAlert) === 1) {
-            warnings.push(
-              `Quarterly sales are below the previous quarter-to-date. ` +
-              `Current: ${Number(person.CurrentQTD).toFixed(2)}, ` +
-              `Previous: ${Number(person.PreviousQTD).toFixed(2)}.`
-            );
-          }
+          // SQL stored procedure supplies the amounts formatted
+          // in Lac/Cr through AlertMessage.
+          const alertMessage = String(
+            person.AlertMessage || ""
+          ).trim();
 
-          if (Number(person.YTDAlert) === 1) {
-            warnings.push(
-              `Financial-year sales are below the previous year-to-date. ` +
-              `Current: ${Number(person.CurrentYTD).toFixed(2)}, ` +
-              `Previous: ${Number(person.PreviousYTD).toFixed(2)}.`
+          if (!alertMessage) {
+            console.warn(
+              `[Sales Alerts] Skipped ${databaseName}/${userId}: ` +
+              "AlertMessage is empty."
             );
+            continue;
           }
-
-          if (warnings.length === 0) continue;
 
           const title = "Sales Performance Alert";
+
           const message =
-            `Hello ${person.SalesPerson},\n\n` +
-            warnings.join("\n\n") +
-            "\n\nPlease review your sales performance.";
+            `Hello ${person.SalesPerson || userId},\n\n` +
+            alertMessage;
 
           const referenceId =
             `SALES_ALERT_${today.replace(/-/g, "")}_${userId}`;
@@ -119,20 +108,27 @@ function startSalesPerformanceAlerts({
             )
             .execute("dbo.A_SP_SALES_ALERT_LOG");
 
-          if (Number(claimResult.recordset?.[0]?.Claimed) !== 1) {
+          if (
+            Number(claimResult.recordset?.[0]?.Claimed) !== 1
+          ) {
             console.log(
-              `[Sales Alerts] Already processed: ${databaseName}/${userId}`
+              `[Sales Alerts] Already processed: ` +
+              `${databaseName}/${userId}`
             );
             continue;
           }
 
           try {
-            // Save the in-app notification in the company database.
+            // Save in-app notification in the company database.
             await companyPool
               .request()
               .input("USERID", sql.NVarChar(100), userId)
               .input("TITLE", sql.NVarChar(200), title)
-              .input("MESSAGE", sql.NVarChar(sql.MAX), message)
+              .input(
+                "MESSAGE",
+                sql.NVarChar(sql.MAX),
+                message
+              )
               .input(
                 "REFERENCEID",
                 sql.NVarChar(200),
@@ -221,31 +217,35 @@ function startSalesPerformanceAlerts({
     }
   }
 
-  // Every day at 9:00 AM, India Standard Time.
+  // TEST: Every day at 4:40 PM IST.
+  // Change to "0 9 * * *" when ready for the 9 AM schedule.
   cron.schedule(
-  "40 16 * * *",
-  async () => {
-    console.log(
-      "Sales performance alert job started:",
-      new Date().toLocaleString("en-IN", {
-        timeZone: "Asia/Kolkata",
-      })
-    );
+    "15 12 * * *",
+    async () => {
+      console.log(
+        "[Sales Alerts] Job started:",
+        new Date().toLocaleString("en-IN", {
+          timeZone: "Asia/Kolkata",
+        })
+      );
 
-    try {
-      await runSalesPerformanceAlerts();
-      console.log("Sales performance alert job completed.");
-    } catch (error) {
-      console.error("Sales performance alert job failed:", error);
+      try {
+        await runSalesPerformanceAlerts();
+        console.log("[Sales Alerts] Job completed.");
+      } catch (error) {
+        console.error(
+          "[Sales Alerts] Job failed:",
+          error
+        );
+      }
+    },
+    {
+      timezone: "Asia/Kolkata",
     }
-  },
-  {
-    timezone: "Asia/Kolkata",
-  }
-);
+  );
 
   console.log(
-    "[Sales Alerts] Scheduler registered for 9:00 AM IST."
+    "[Sales Alerts] Scheduler registered for 4:40 PM IST."
   );
 
   return { runSalesPerformanceAlerts };

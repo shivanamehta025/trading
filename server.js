@@ -10,6 +10,10 @@ const {
   startSalesPerformanceAlerts,
 } = require("./services/salesPerformanceAlert");
 
+const {
+  startOutstandingAlerts,
+} = require("./services/outstandingAlert");
+
 
 const fs = require("fs");
 const path = require("path");
@@ -7717,6 +7721,12 @@ const productSalesEnquiryRoutes =require("./routes/productSalesEnquiry");
 app.use("/api", productSalesEnquiryRoutes);
 
 const salesAlertJob = startSalesPerformanceAlerts({
+  getPool,
+  sql,
+  sendNotification,
+});
+
+const outstandingAlertJob = startOutstandingAlerts({
   getPool,
   sql,
   sendNotification,
