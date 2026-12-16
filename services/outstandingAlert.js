@@ -183,7 +183,7 @@ function startOutstandingAlerts({
   }
 
   // Daily at 9:00 AM IST.
-  cron.schedule(
+  /* cron.schedule(
     "0 9 * * *",
     async () => {
       console.log(
@@ -211,7 +211,7 @@ function startOutstandingAlerts({
   console.log(
     "[Outstanding Alerts] Scheduler registered for 9:00 AM IST."
   );
-
+ */
   return { runOutstandingAlerts };
 }
 

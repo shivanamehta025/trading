@@ -219,7 +219,7 @@ function startSalesPerformanceAlerts({
 
   // TEST: Every day at 4:40 PM IST.
   // Change to "0 9 * * *" when ready for the 9 AM schedule.
-  cron.schedule(
+ /*  cron.schedule(
     "15 12 * * *",
     async () => {
       console.log(
@@ -246,7 +246,7 @@ function startSalesPerformanceAlerts({
 
   console.log(
     "[Sales Alerts] Scheduler registered for 4:40 PM IST."
-  );
+  ); */
 
   return { runSalesPerformanceAlerts };
 }
