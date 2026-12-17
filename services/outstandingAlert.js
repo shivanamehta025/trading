@@ -93,7 +93,7 @@ function startOutstandingAlerts({
 
             return (
               `Customer: ${invoice.CustomerName}\n` +
-              `Bill No: ${invoice.BillNo}\n` +
+              `Invoice No: ${invoice.BillNo}\n` +
               `Outstanding: ${formatAmount(invoice.BillAmount)}\n` +
               `Due Date: ${dueDate}\n` +
               `Overdue By: ${invoice.DueDays} days`
